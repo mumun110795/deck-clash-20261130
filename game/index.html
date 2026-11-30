@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DECK CLASH — a two-player fighting game on a pirate ship deck</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1420; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  * { box-sizing: border-box; }
+  .layer { position: fixed; inset: 0; pointer-events: none; }
+  #fx { z-index: 5; overflow: hidden; }
+  .dmg-number {
+    position: absolute; font: italic 900 30px 'Trebuchet MS', Verdana, sans-serif;
+    text-shadow: 2px 2px 0 #40200a, -1px -1px 0 #40200a; transform: translate(-50%, 0);
+    transition: none; white-space: nowrap;
+  }
+
+  /* ---- HUD ---- */
+  #hud { z-index: 6; padding: 14px 22px; font-family: 'Trebuchet MS', Verdana, sans-serif; }
+  .hud-row { display: flex; align-items: flex-start; gap: 16px; }
+  .panel { flex: 1; }
+  .panel.right { text-align: right; }
+  .fighter-name {
+    font: italic 900 22px 'Trebuchet MS', Verdana, sans-serif; color: #ffe9c4;
+    text-shadow: 2px 2px 0 #40200a, 0 0 14px rgba(255, 190, 100, 0.45); letter-spacing: 1px;
+  }
+  .fighter-name small { font-size: 13px; color: #ffc46b; letter-spacing: 0; }
+  .health {
+    height: 22px; margin-top: 4px; background: rgba(20, 10, 6, 0.72);
+    border: 3px solid #ffe9c4; border-radius: 6px; overflow: hidden;
+    box-shadow: 0 0 16px rgba(255, 180, 90, 0.4), 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+  .health-fill {
+    height: 100%; width: 100%; background: linear-gradient(180deg, #8be26b, #3f9e3f);
+    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.35);
+    transition: width 0.12s ease-out;
+  }
+  .panel.right .health-fill { float: right; background: linear-gradient(180deg, #7ec8ff, #2f6fd0); }
+  .health-fill.low { background: linear-gradient(180deg, #ff9c6b, #d03a2f) !important; }
+  .meter {
+    height: 10px; margin-top: 5px; background: rgba(20, 10, 6, 0.72);
+    border: 2px solid #c9a86a; border-radius: 5px; overflow: hidden;
+    box-shadow: 0 0 10px rgba(255, 170, 80, 0.3);
+  }
+  .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f08a4b, #ffc46b); }
+  .panel.right .meter-fill { float: right; }
+  .meter-fill.full {
+    background: linear-gradient(90deg, #ffdf6b, #fff3b0);
+    box-shadow: 0 0 14px rgba(255, 220, 110, 0.85);
+  }
+  .meter-label { font: 700 10px 'Trebuchet MS', sans-serif; color: #ffc46b; letter-spacing: 2px; margin-top: 2px; }
+  .pips { font-size: 17px; color: #ffd76b; letter-spacing: 4px; margin-top: 1px; text-shadow: 1px 1px 0 #40200a, 0 0 10px rgba(255, 200, 90, 0.6); }
+  #timer {
+    width: 74px; height: 74px; flex: 0 0 auto; border-radius: 50%;
+    background: rgba(20, 10, 6, 0.78); border: 4px solid #ffe9c4;
+    color: #ffe9c4; font: italic 900 34px/66px 'Trebuchet MS', sans-serif; text-align: center;
+    text-shadow: 2px 2px 0 #40200a;
+    box-shadow: 0 0 20px rgba(255, 190, 100, 0.5), 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+  .combo {
+    margin-top: 10px; min-height: 40px; font: italic 900 36px 'Trebuchet MS', sans-serif;
+    color: #ffd76b;
+    text-shadow: 2px 2px 0 #a33c14, -1px -1px 0 #40200a, 0 0 18px rgba(255, 170, 60, 0.75);
+    transform-origin: left center;
+    animation: comboPulse 0.55s ease-in-out infinite;
+  }
+  .panel.right .combo { color: #ffb37e; transform-origin: right center; }
+  @keyframes comboPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+
+  /* ---- Banner ---- */
+  #banner {
+    z-index: 7; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 0.15s ease-out;
+  }
+  #banner.visible { opacity: 1; }
+  #banner-main {
+    font: italic 900 110px 'Trebuchet MS', Verdana, sans-serif; color: #ffe9c4;
+    -webkit-text-stroke: 3px #a33c14; text-shadow: 5px 5px 0 #40200a, 0 0 44px rgba(255, 140, 58, 0.55);
+    letter-spacing: 2px;
+  }
+  #banner-sub {
+    font: italic 900 34px 'Trebuchet MS', sans-serif; color: #ffc46b;
+    text-shadow: 3px 3px 0 #40200a; margin-top: 2px;
+  }
+
+  /* ---- Title screen ---- */
+  #title-screen {
+    z-index: 8; display: flex; flex-direction: column; align-items: center;
+    background: linear-gradient(180deg, rgba(28, 14, 8, 0.55) 0%, rgba(28, 14, 8, 0.05) 45%, rgba(28, 14, 8, 0.45) 100%);
+    opacity: 0; transition: opacity 0.25s ease-out; padding-top: 4.5vh;
+  }
+  #title-screen.visible { opacity: 1; }
+  #title-screen h1 {
+    margin: 0; font: italic 900 96px 'Trebuchet MS', Verdana, sans-serif; color: #ffd76b;
+    -webkit-text-stroke: 3px #7a2410; text-shadow: 6px 6px 0 #40200a, 0 0 60px rgba(255, 150, 60, 0.6);
+    letter-spacing: 3px;
+  }
+  #title-screen .subtitle {
+    font: italic 700 25px 'Trebuchet MS', sans-serif; color: #ffe9c4; text-shadow: 2px 2px 0 #40200a;
+    margin-top: 2px;
+  }
+  #title-screen .subtitle b { color: #ff9c6b; }
+  #title-screen .subtitle i { color: #9cc2ff; }
+  .controls {
+    display: flex; gap: 44px; margin-top: auto; margin-bottom: 3.2vh;
+    font: 700 16.5px/1.55 'Trebuchet MS', sans-serif; color: #ffe9c4; text-shadow: 1.5px 1.5px 0 #40200a;
+  }
+  .controls .col { background: rgba(20, 10, 6, 0.55); border: 2px solid rgba(255, 201, 107, 0.6); border-radius: 10px; padding: 10px 18px; }
+  .controls .col h3 { margin: 0 0 4px; font-size: 18px; color: #ffc46b; font-style: italic; }
+  #press-enter {
+    font: italic 900 30px 'Trebuchet MS', sans-serif; color: #fff3b0; text-shadow: 3px 3px 0 #40200a;
+    margin-bottom: 1.2vh; animation: pulse 1.1s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  #cpu-state { font: 700 15px 'Trebuchet MS', sans-serif; color: #ffd76b; text-shadow: 1.5px 1.5px 0 #40200a; margin-bottom: 2.4vh; }
+
+  /* ---- Fight report ---- */
+  #report {
+    z-index: 9; display: flex; align-items: center; justify-content: center;
+    background: rgba(16, 8, 4, 0.45); opacity: 0; transition: opacity 0.25s ease-out;
+  }
+  #report.visible { opacity: 1; }
+  .report-card {
+    background: linear-gradient(180deg, rgba(43, 24, 12, 0.96), rgba(24, 12, 6, 0.96));
+    border: 4px solid #ffc46b; border-radius: 14px; padding: 26px 38px; min-width: 520px;
+    font-family: 'Trebuchet MS', Verdana, sans-serif; color: #ffe9c4; text-align: center;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6);
+  }
+  .report-card h2 { margin: 0; font: italic 900 21px 'Trebuchet MS', sans-serif; letter-spacing: 4px; color: #ffc46b; }
+  #report-winner { font: italic 900 44px 'Trebuchet MS', sans-serif; color: #ffd76b; text-shadow: 3px 3px 0 #40200a; margin-top: 6px; }
+  #report-score { font: italic 900 24px 'Trebuchet MS', sans-serif; color: #ffe9c4; margin-top: 2px; }
+  #report-rows { margin: 18px 0 6px; }
+  .report-row {
+    display: flex; justify-content: space-between; gap: 40px; padding: 7px 4px;
+    border-top: 1px solid rgba(255, 196, 107, 0.35); font-size: 19px;
+  }
+  .report-row b { color: #fff3b0; }
+  #report-time { font-size: 16.5px; color: #ffc46b; margin-top: 10px; }
+  .report-hint { font: 700 15px 'Trebuchet MS', sans-serif; color: #c9a86a; margin-top: 14px; letter-spacing: 1px; }
+
+  /* ---- Screenshot staging: KO scene — compact card, left of centre ---- */
+  body.shot-ko #report { justify-content: flex-start; padding-left: 52px; }
+  body.shot-ko .report-card { min-width: 392px; padding: 18px 26px; border-width: 3px; border-radius: 12px; }
+  body.shot-ko .report-card h2 { font-size: 17px; letter-spacing: 3px; }
+  body.shot-ko #report-winner { font-size: 31px; margin-top: 4px; }
+  body.shot-ko #report-score { font-size: 19px; }
+  body.shot-ko #report-rows { margin: 12px 0 4px; }
+  body.shot-ko .report-row { font-size: 16px; padding: 5px 3px; gap: 26px; }
+  body.shot-ko #report-time { font-size: 14px; margin-top: 8px; }
+  body.shot-ko .report-hint { font-size: 12.5px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Deck Clash: a two-player fighting game on a pirate ship deck"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div class="layer" id="fx"></div>
+
+<div class="layer" id="hud">
+  <div class="hud-row">
+    <div class="panel" id="p1-panel">
+      <div class="fighter-name">REY <small>· THE RUBBER CAPTAIN</small></div>
+      <div class="health"><div class="health-fill" id="p1-health"></div></div>
+      <div class="meter"><div class="meter-fill" id="p1-meter"></div></div>
+      <div class="meter-label">ULTIMATE METER</div>
+      <div class="pips" id="p1-pips">○○</div>
+      <div class="combo" id="combo-p1"></div>
+    </div>
+    <div id="timer">60</div>
+    <div class="panel right" id="p2-panel">
+      <div class="fighter-name">KAGE <small>· THE SHADOW NINJA</small></div>
+      <div class="health"><div class="health-fill" id="p2-health"></div></div>
+      <div class="meter"><div class="meter-fill" id="p2-meter"></div></div>
+      <div class="meter-label">ULTIMATE METER</div>
+      <div class="pips" id="p2-pips">○○</div>
+      <div class="combo" id="combo-p2"></div>
+    </div>
+  </div>
+</div>
+
+<div class="layer" id="banner"><div id="banner-main"></div><div id="banner-sub"></div></div>
+
+<div class="layer" id="title-screen">
+  <h1>DECK CLASH</h1>
+  <div class="subtitle"><b>REY, THE RUBBER CAPTAIN</b> &nbsp;vs&nbsp; <i>KAGE, THE SHADOW NINJA</i></div>
+  <div class="controls">
+    <div class="col">
+      <h3>PLAYER 1 · REY</h3>
+      A / D — move · W — jump · S — block<br>
+      F — Stretch Jab · G — Rubber Gatling<br>
+      H — Colossal Fist (full meter)
+    </div>
+    <div class="col">
+      <h3>PLAYER 2 · KAGE</h3>
+      ← / → — move · ↑ — jump · ↓ — block<br>
+      K — Kunai Slash · L — Clone Strike<br>
+      M — Fox-Fire Clone Storm (full meter)
+    </div>
+  </div>
+  <div id="press-enter">PRESS ENTER TO FIGHT</div>
+  <div id="cpu-state">CPU MODE: OFF — two players, one keyboard</div>
+</div>
+
+<div class="layer" id="report">
+  <div class="report-card">
+    <h2>FIGHT REPORT</h2>
+    <div id="report-winner"></div>
+    <div id="report-score"></div>
+    <div id="report-rows"></div>
+    <div id="report-time"></div>
+    <div class="report-hint">ENTER: REMATCH &nbsp;·&nbsp; ESC: TITLE</div>
+  </div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
