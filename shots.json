@@ -1,0 +1,6 @@
+[
+  { "name": "01-title.jpg", "query": "?shot=title" },
+  { "name": "02-ult-rey.jpg", "query": "?shot=ult-rey" },
+  { "name": "03-ult-kage.jpg", "query": "?shot=ult-kage" },
+  { "name": "04-ko.jpg", "query": "?shot=ko" }
+]
